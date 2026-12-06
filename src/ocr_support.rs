@@ -229,7 +229,7 @@ fn is_valid_item_name_char(character: char) -> bool {
     character.is_alphanumeric()
         || matches!(
             character,
-            ' ' | ',' | '-' | '\'' | '[' | ']'
+            ' ' | ',' | '-' | '\'' | '[' | ']' | '(' | ')'
                 | '\u{0300}'..='\u{036f}' | '\u{2010}'..='\u{2015}'
                 | '\u{2018}' | '\u{2019}'
         )
@@ -244,7 +244,8 @@ fn is_valid_message(text: &str) -> bool {
 
 fn is_valid_ocr_text(text: &str) -> bool {
     text.bytes().all(|character| {
-        character.is_ascii_alphanumeric() || matches!(character, b'\'' | b',' | b' ')
+        character.is_ascii_alphanumeric()
+            || matches!(character, b'\'' | b',' | b' ' | b'(' | b')')
     })
 }
 
@@ -487,9 +488,9 @@ fn crop_rgba_to_rgb_with_bounds(
 #[cfg(test)]
 mod tests {
     use super::{
-        crop_is_large_enough, crop_rgba_to_rgb_with_bounds, is_valid_ocr_text, ocr_cache_key_rgba,
-        ocr_result_or_empty, recognize_text_inner, validate_rgba_crop, OcrBackend, OcrCache,
-        OcrSession, MAX_OCR_CACHE_ENTRIES,
+        crop_is_large_enough, crop_rgba_to_rgb_with_bounds, is_valid_message, is_valid_ocr_text,
+        is_valid_item_name, ocr_cache_key_rgba, ocr_result_or_empty, recognize_text_inner,
+        validate_rgba_crop, OcrBackend, OcrCache, OcrSession, MAX_OCR_CACHE_ENTRIES,
     };
     use crate::frame_processor::BoundingBox;
 
@@ -637,8 +638,8 @@ mod tests {
     }
 
     #[test]
-    fn accepts_only_ascii_letters_digits_apostrophe_comma_and_space() {
-        assert!(is_valid_ocr_text("A12 Ranni's Rise, West"));
+    fn accepts_only_ascii_letters_digits_and_supported_plain_text_punctuation() {
+        assert!(is_valid_ocr_text("A12 Ranni's Rise, West (North)"));
         assert!(is_valid_ocr_text(""));
         assert!(!is_valid_ocr_text("West-E"));
         assert!(!is_valid_ocr_text("Liurnia."));
@@ -646,17 +647,24 @@ mod tests {
     }
 
     #[test]
+    fn messages_allow_parentheses_with_existing_punctuation() {
+        assert!(is_valid_message("Invaded by Millicent (Blue)!"));
+        assert!(is_valid_message("Location: West (North)?"));
+    }
+
+    #[test]
     fn item_names_have_a_separate_utf8_character_set() {
         for name in [
             "Lizard Greatsword",
             "Grave Glovewort [5]",
+            "Sword (Unique)",
             "Cafe\u{301}, Epee-2",
             "\u{00c9}p\u{00e9}e d\u{2019}acier\u{2014}3",
         ] {
-            assert!(super::is_valid_item_name(name), "{name}");
+            assert!(is_valid_item_name(name), "{name}");
         }
         for name in ["Sword!", "Sword/Shield", "Sword\nShield", "Sword\u{fffd}"] {
-            assert!(!super::is_valid_item_name(name), "{name}");
+            assert!(!is_valid_item_name(name), "{name}");
         }
         let frame = vec![127; 20 * 5 * 4];
         let crop = BoundingBox {
